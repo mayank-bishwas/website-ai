@@ -13,6 +13,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://shahimeva.vercel.app",
   "https://shahimeva.in",
   "https://www.shahimeva.in",
+  "https://demowebsite.isellonline.in",
 ]);
 
 function isLocalOrigin(origin: string): boolean {
