@@ -93,6 +93,7 @@ export function MerchantPortal({
   const [kbSortDirection, setKbSortDirection] = useState<SortDirection>("desc");
   const [itemSortDirection, setItemSortDirection] = useState<SortDirection>("desc");
   const [kbPage, setKbPage] = useState(0);
+  const [kbPageInput, setKbPageInput] = useState("");
   const [itemPage, setItemPage] = useState(0);
   const [itemPageInput, setItemPageInput] = useState("");
   const [kbId, setKbId] = useState<number | null>(null);
@@ -713,13 +714,87 @@ export function MerchantPortal({
             {!knowledgeLoading && !shownKB.length && !knowledgeError && <p className="portal-empty">{t.none}</p>}
           </div>
           <div className="portal-pagination">
-            <span>{t.showing} {filteredKB.length ? `${currentKbPage * PAGE_SIZE + 1}–${currentKbPage * PAGE_SIZE + shownKB.length}` : "0"} {t.of} {filteredKB.length} {t.results}</span>
+            <span className="portal-results-count">
+              {t.results} {filteredKB.length ? `${currentKbPage * PAGE_SIZE + 1}–${currentKbPage * PAGE_SIZE + shownKB.length}` : "0"} / {filteredKB.length}
+            </span>
             <div className="portal-page-controls" aria-label={`${t.knowledge} ${t.pages}`}>
-              <button disabled={currentKbPage === 0} onClick={() => setKbPage((page) => Math.max(0, page - 1))} type="button">{t.previous}</button>
-              {Array.from({ length: kbPageCount }, (_, page) => (
-                <button aria-current={page === currentKbPage ? "page" : undefined} key={page} onClick={() => setKbPage(page)} type="button">{page + 1}</button>
-              ))}
-              <button disabled={currentKbPage >= kbPageCount - 1} onClick={() => setKbPage((page) => Math.min(kbPageCount - 1, page + 1))} type="button">{t.next}</button>
+              <button
+                aria-label={t.previous}
+                disabled={currentKbPage === 0}
+                onClick={() => setKbPage((page) => Math.max(0, page - 1))}
+                type="button"
+                className="portal-page-arrow portal-page-arrow-prev"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <input
+                aria-label={`${t.knowledge} current page`}
+                className="portal-current-page-input"
+                type="number"
+                min={1}
+                max={kbPageCount}
+                value={kbPageInput !== "" ? kbPageInput : String(currentKbPage + 1)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  if (raw === "") {
+                    setKbPageInput("");
+                    return;
+                  }
+                  if (!/^\d+$/.test(raw)) {
+                    setKbPageInput("");
+                    return;
+                  }
+                  const parsed = Number.parseInt(raw, 10);
+                  if (parsed < 1 || parsed > kbPageCount) {
+                    setKbPageInput("");
+                    return;
+                  }
+                  setKbPageInput(String(parsed));
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    if (/^\d+$/.test(kbPageInput)) {
+                      const parsed = Number.parseInt(kbPageInput, 10);
+                      if (parsed >= 1 && parsed <= kbPageCount) {
+                        setKbPage(parsed - 1);
+                      }
+                    }
+                    setKbPageInput("");
+                  }
+                }}
+                onBlur={() => setKbPageInput("")}
+              />
+              <span className="portal-page-separator">/</span>
+              <span className="portal-total-pages">{kbPageCount}</span>
+              <button
+                aria-label={t.next}
+                disabled={currentKbPage >= kbPageCount - 1}
+                onClick={() => setKbPage((page) => Math.min(kbPageCount - 1, page + 1))}
+                type="button"
+                className="portal-page-arrow portal-page-arrow-next"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
             </div>
           </div>
         </section>
