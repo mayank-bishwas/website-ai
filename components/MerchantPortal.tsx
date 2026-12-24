@@ -94,6 +94,7 @@ export function MerchantPortal({
   const [itemSortDirection, setItemSortDirection] = useState<SortDirection>("desc");
   const [kbPage, setKbPage] = useState(0);
   const [itemPage, setItemPage] = useState(0);
+  const [itemPageInput, setItemPageInput] = useState("");
   const [kbId, setKbId] = useState<number | null>(null);
   const [kbContent, setKbContent] = useState("");
   const [kbSaving, setKbSaving] = useState(false);
@@ -937,13 +938,87 @@ export function MerchantPortal({
           </div>
           {inventoryLoaded && (
             <div className="portal-pagination">
-              <span>{t.showing} {filteredProducts.length ? `${currentItemPage * PAGE_SIZE + 1}–${currentItemPage * PAGE_SIZE + shownProducts.length}` : "0"} {t.of} {filteredProducts.length} {t.results}</span>
+              <span className="portal-results-count">
+                {t.results} {filteredProducts.length ? `${currentItemPage * PAGE_SIZE + 1}–${currentItemPage * PAGE_SIZE + shownProducts.length}` : "0"} / {filteredProducts.length}
+              </span>
               <div className="portal-page-controls" aria-label={`${t.inventory} ${t.pages}`}>
-                <button disabled={currentItemPage === 0} onClick={() => setItemPage((page) => Math.max(0, page - 1))} type="button">{t.previous}</button>
-                {Array.from({ length: itemPageCount }, (_, page) => (
-                  <button aria-current={page === currentItemPage ? "page" : undefined} key={page} onClick={() => setItemPage(page)} type="button">{page + 1}</button>
-                ))}
-                <button disabled={currentItemPage >= itemPageCount - 1} onClick={() => setItemPage((page) => Math.min(itemPageCount - 1, page + 1))} type="button">{t.next}</button>
+                <button
+                  aria-label={t.previous}
+                  disabled={currentItemPage === 0}
+                  onClick={() => setItemPage((page) => Math.max(0, page - 1))}
+                  type="button"
+                  className="portal-page-arrow portal-page-arrow-prev"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <input
+                  aria-label={`${t.inventory} current page`}
+                  className="portal-current-page-input"
+                  type="number"
+                  min={1}
+                  max={itemPageCount}
+                  value={itemPageInput !== "" ? itemPageInput : String(currentItemPage + 1)}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    if (raw === "") {
+                      setItemPageInput("");
+                      return;
+                    }
+                    if (!/^\d+$/.test(raw)) {
+                      setItemPageInput("");
+                      return;
+                    }
+                    const parsed = Number.parseInt(raw, 10);
+                    if (parsed < 1 || parsed > itemPageCount) {
+                      setItemPageInput("");
+                      return;
+                    }
+                    setItemPageInput(String(parsed));
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      if (/^\d+$/.test(itemPageInput)) {
+                        const parsed = Number.parseInt(itemPageInput, 10);
+                        if (parsed >= 1 && parsed <= itemPageCount) {
+                          setItemPage(parsed - 1);
+                        }
+                      }
+                      setItemPageInput("");
+                    }
+                  }}
+                  onBlur={() => setItemPageInput("")}
+                />
+                <span className="portal-page-separator">/</span>
+                <span className="portal-total-pages">{itemPageCount}</span>
+                <button
+                  aria-label={t.next}
+                  disabled={currentItemPage >= itemPageCount - 1}
+                  onClick={() => setItemPage((page) => Math.min(itemPageCount - 1, page + 1))}
+                  type="button"
+                  className="portal-page-arrow portal-page-arrow-next"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
               </div>
             </div>
           )}
