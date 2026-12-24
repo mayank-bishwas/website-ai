@@ -7,6 +7,7 @@ import { countKnowledgeWords, insertKnowledgeTranscript, type KnowledgeEntry } f
 import { formatRecordingCountdown } from "@/lib/voice/recording-state";
 import { useVoiceTranscription } from "@/lib/voice/use-voice-transcription";
 import { ALLOWED_VARIANT_UNITS, type InventoryProduct, type ProductFamily, type VariantUnit } from "@/lib/inventory/types";
+import { FeaturedProductsSelector } from "@/components/FeaturedProductsSelector";
 
 type KB = KnowledgeEntry;
 type Product = InventoryProduct;
@@ -79,6 +80,9 @@ export function MerchantPortal({
   const [productSaving, setProductSaving] = useState(false);
   const [archivingSku, setArchivingSku] = useState<string | null>(null);
   const [rowSavingSku, setRowSavingSku] = useState<string | null>(null);
+  // Featured products selection: array of 5 SKUs (string|null), position index matches dropdown order.
+  // Position 0-2 mandatory; positions 3-4 optional.
+  const [featuredSkus, setFeaturedSkus] = useState<(string | null)[]>(Array(5).fill(null));
   const [pendingNewProduct, setPendingNewProduct] = useState<PendingProduct | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastSequence = useRef(0);
@@ -815,18 +819,36 @@ export function MerchantPortal({
           {breadcrumb(t.inventory)}
           <div className="portal-title-row"><h1>{t.inventory}</h1></div>
           <div className="portal-toolbar">
-            <label className="portal-search">
-              <Icon name="search" size={17} />
-              <input
-                aria-label={t.search}
-                onChange={(event) => { setItemSearch(event.target.value); setItemPage(0); }}
-                placeholder={`${t.search} ${t.sku} / ${t.product}…`}
-                value={itemSearch}
+            <div className="toolbar-left">
+              <label className="portal-search">
+                <Icon name="search" size={17} />
+                <input
+                  aria-label={t.search}
+                  onChange={(event) => { setItemSearch(event.target.value); setItemPage(0); }}
+                  placeholder={`${t.search} ${t.sku} / ${t.product}…`}
+                  value={itemSearch}
+                />
+              </label>
+            </div>
+            <div className="toolbar-center">
+              <FeaturedProductsSelector
+                products={products}
+                selectedSkus={featuredSkus}
+                onSkuChange={(position, sku) => {
+                  setFeaturedSkus((current) => {
+                    const next = [...current];
+                    next[position] = sku;
+                    return next;
+                  });
+                }}
+                locale={locale}
               />
-            </label>
-            <button className="button button-primary" onClick={startNewProduct} type="button">
-              <Icon name="plus" size={17} />{t.create}
-            </button>
+            </div>
+            <div className="toolbar-right">
+              <button className="button button-primary" onClick={startNewProduct} type="button">
+                <Icon name="plus" size={17} />{t.create}
+              </button>
+            </div>
           </div>
           <div className="portal-table-wrap">
             {inventoryLoading && !inventoryLoaded ? (
