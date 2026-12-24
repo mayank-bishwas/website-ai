@@ -2281,10 +2281,124 @@ input:focus-visible {
   font-size: 12px;
 }
 
+.portal-results-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #687364;
+}
+
 .portal-page-controls {
   display: flex;
   align-items: center;
   gap: 7px;
+}
+
+.portal-page-controls button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid #dcdad4;
+  border-radius: 5px;
+  background: transparent;
+  color: #424843;
+  font-size: 12px;
+}
+
+.portal-current-page-input {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 2px 0 0 0;
+  border: 1px solid #dcdad4;
+  border-radius: 5px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  color: #29372b;
+  text-align: center;
+}
+
+.portal-current-page-input::-webkit-outer-spin-button,
+.portal-current-page-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.portal-current-page-input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+.portal-page-arrow-prev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #dcdad4;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.portal-page-arrow-prev:hover:not(:disabled) {
+  background: #e6f7ee;
+}
+
+.portal-page-arrow-prev:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.portal-page-arrow-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #dcdad4;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.portal-page-arrow-next:hover:not(:disabled) {
+  background: #e6f7ee;
+}
+
+.portal-page-arrow-next:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.portal-page-separator {
+  margin: 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #687364;
+}
+
+.portal-total-pages {
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #687364;
+}
+
+.portal-current-page-input {
+  display: inline-block;
+  min-width: 28px;
+  padding: 2px 8px;
+  border: 1px solid #dcdad4;
+  border-radius: 5px;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  color: #29372b;
+  text-align: center;
 }
 
 .portal-page-controls button {
