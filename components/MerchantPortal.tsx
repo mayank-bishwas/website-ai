@@ -904,9 +904,16 @@ export function MerchantPortal({
                         </td>
                         <td>{item.updated}{item.updatedTime && <small>{item.updatedTime}</small>}</td>
                         <td>
-                          {item.photos[0]
-                            ? <img className="portal-photo" src={item.photos[0]} alt="" />
-                            : <span className="portal-photo-placeholder"><Icon name="image" size={17} /></span>}
+                          <div className="portal-photo-cell">
+                            {item.photos[0]
+                              ? <img className="portal-photo" src={item.photos[0]} alt="" />
+                              : <span className="portal-photo-placeholder"><Icon name="image" size={17} /></span>}
+                            {featuredSkus.includes(item.sku) && (
+                              <span className="portal-featured-star" aria-label={t.featured}>
+                                <Icon name="star" size={12} />
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td><strong>{item.name}</strong><small>{item.description}</small></td>
                         <td>{formatVariant(item.variant, item.unit)}</td>

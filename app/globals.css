@@ -1421,6 +1421,23 @@ input:focus-visible {
 .portal-inventory-table td strong { display: block; max-width: 220px; color: #344738; font-weight: 600; }
 .portal-inventory-table td:nth-child(4) small { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portal-photo, .portal-photo-placeholder { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #e4e9e0; border-radius: 8px; background: #f4f6f1; object-fit: cover; color: #8a9889; }
+.portal-photo-cell { position: relative; display: inline-grid; }
+.portal-featured-star {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(22, 46, 27, 0.18);
+  color: #e8b824;
+  pointer-events: none;
+}
+.portal-featured-star svg { fill: #e8b824; stroke: none; }
 .portal-stock { display: inline-flex; min-width: 43px; justify-content: center; padding: 4px 8px; border-radius: 999px; font-size: 10px; }
 .stock-yes { background: #e8f2e8; color: #397044; }
 .stock-no { background: #f5ece6; color: #9a5c45; }
