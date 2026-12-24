@@ -818,7 +818,7 @@ export function MerchantPortal({
         <section className="portal-screen portal-list-screen">
           {breadcrumb(t.inventory)}
           <div className="portal-title-row"><h1>{t.inventory}</h1></div>
-          <div className="portal-toolbar">
+          <div className="portal-toolbar portal-toolbar-inventory">
             <div className="toolbar-left">
               <label className="portal-search">
                 <Icon name="search" size={17} />
@@ -845,7 +845,7 @@ export function MerchantPortal({
               />
             </div>
             <div className="toolbar-right">
-              <button className="button button-primary" onClick={startNewProduct} type="button">
+              <button className="button button-primary toolbar-create-button" onClick={startNewProduct} type="button">
                 <Icon name="plus" size={17} />{t.create}
               </button>
             </div>
