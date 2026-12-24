@@ -134,8 +134,8 @@ export function FeaturedProductsSelector({
     const viewportHeight = window.innerHeight;
     const viewportWidth = window.innerWidth;
 
-    // Panel width matches the slot width, clamped to the viewport
-    const panelWidth = Math.min(slotRect.width, viewportWidth - 16);
+    // Panel width is approximately twice the slot width, clamped to the viewport
+    const panelWidth = Math.min(slotRect.width * 2, viewportWidth - 16);
 
     // Measure the panel height (after it has been rendered)
     const panelHeight = panel.offsetHeight || 200;
@@ -232,18 +232,25 @@ export function FeaturedProductsSelector({
     const initialHighlight =
       highlightedRefs.current.get(position) ?? -1;
 
+    // Sort state for this position (ascending by default)
+    const [sortAscending, setSortAscending] = useState(true);
+
     // Filter options based on search term
     const filteredOptions = useMemo(() => {
+      const sorted = [...options].sort((a, b) => {
+        const comparison = a.sku.localeCompare(b.sku);
+        return sortAscending ? comparison : -comparison;
+      });
       if (!currentSearch) {
-        return options;
+        return sorted;
       }
       const term = currentSearch.toLowerCase();
-      return options.filter(
+      return sorted.filter(
         (opt) =>
           opt.sku.toLowerCase().includes(term) ||
           opt.name.toLowerCase().includes(term),
       );
-    }, [currentSearch, options]);
+    }, [currentSearch, options, sortAscending]);
 
     // Determine if clear option should appear (optional slots only)
     const showClear = isMandatory ? false : currentSku !== null;
@@ -263,7 +270,7 @@ export function FeaturedProductsSelector({
             slotRefs.current.delete(position);
           }
         }}
-        className={`featured-products-slot ${isMandatory ? "mandatory" : "optional"}`}
+        className={`featured-products-slot ${isMandatory ? "mandatory" : "optional"} ${currentSku !== null ? "selected" : ""}`}
         role="button"
         tabIndex={0}
         onClick={() => {
@@ -284,7 +291,9 @@ export function FeaturedProductsSelector({
               const highlightedIdx = highlightedRefs.current.get(position) ?? -1;
               if (highlightedIdx >= 0 && highlightedIdx < filteredOptions.length) {
                 const selected = filteredOptions[highlightedIdx];
-                onSkuChange(position, selected.sku);
+                if (!selected.disabled || selected.sku === currentSku) {
+                  onSkuChange(position, selected.sku);
+                }
                 closeAllComboboxes();
               } else {
                 closeAllComboboxes();
@@ -322,9 +331,16 @@ export function FeaturedProductsSelector({
         {/* Section B: Selected SKU */}
         <span className="slot-sku">{currentDisplaySku}</span>
         {/* Section C: Dropdown trigger */}
-        <div className="slot-dropdown" onClick={(e) => e.stopPropagation()}>
+        <div className="slot-dropdown" onClick={() => {
+          if (comboboxOpen?.position === position) {
+            closeAllComboboxes();
+          } else {
+            setComboboxOpen({ position });
+            highlightedRefs.current.set(position, 0);
+          }
+        }}>
           <span
-            className="slot-chevron"
+            className={`slot-chevron ${comboboxOpen?.position === position ? "open" : ""}`}
             aria-hidden="true"
           >
             &nbsp;&#9660;
@@ -412,6 +428,17 @@ export function FeaturedProductsSelector({
                 }}
                 autoFocus
               />
+              <button
+                type="button"
+                className="sort-toggle"
+                onClick={() => {
+                  setSortAscending(!sortAscending);
+                }}
+                aria-label={sortAscending ? "Sort ascending" : "Sort descending"}
+                aria-live="polite"
+              >
+                {sortAscending ? '↑' : '↓'}
+              </button>
             </div>
             {/* Options list */}
             <div className="combobox-options">
@@ -425,8 +452,9 @@ export function FeaturedProductsSelector({
                   <div
                     key={opt.sku}
                     role="option"
-                    className={`combobox-option ${isHighlighted ? "highlighted" : ""}`}
+                    className={`combobox-option ${isHighlighted ? "highlighted" : ""} ${isOtherSlotDisabled ? "disabled" : ""}`}
                     onClick={() => {
+                      if (opt.disabled && !isCurrentSlotSelection) return;
                       onSkuChange(position, opt.sku);
                       closeAllComboboxes();
                     }}
@@ -445,11 +473,7 @@ export function FeaturedProductsSelector({
                     }}
                   >
                     <span className="combobox-sku">{opt.sku}</span>
-                    <span className="combobox-name">
-                      {opt.name.length > 8
-                        ? `${opt.name.substring(0, 8)}…`
-                        : opt.name}
-                    </span>
+                    <span className="combobox-name">{opt.name}</span>
                     {isCurrentSlotSelection && (
                       <span className="combobox-tick">✓</span>
                     )}
@@ -484,7 +508,10 @@ export function FeaturedProductsSelector({
   return (
     <div className="featured-products-selector">
       <span className="featured-products-star">
-        <Icon name="star" size={17} />
+        <Icon name="star" size={25} />
+        <span className="featured-products-tooltip">
+          {locale === "hi" ? t.tooltipFeaturedProductsHi : t.tooltipFeaturedProducts}
+        </span>
       </span>
       {[...Array(NUM_POSITIONS).keys()].map(renderSlot)}
     </div>
