@@ -87,34 +87,7 @@ export function FeaturedProductsSelector({
   // --- Highlighted index per open position ---
   const highlightedRefs = useRef<Map<number, number>>(new Map());
 
-  // --- Apply default selections once during initial initialization ---
-  const [defaultApplied, setDefaultApplied] = useState(false);
-
-  useEffect(() => {
-    if (defaultApplied || products.length === 0) {
-      return;
-    }
-    const newSelected = [...selectedSkus];
-    // Fill mandatory slots 0-2 with first three eligible products by SKU ascending
-    const defaultsToApply = DEFAULT_SKUS.slice(0, Math.min(3, products.length));
-    for (let i = 0; i < defaultsToApply.length; i++) {
-      const product = eligibleProducts.find(
-        (p) => p.sku === defaultsToApply[i],
-      );
-      if (product && product.publicationStatus === "published" && product.archived === false) {
-        newSelected[i] = defaultsToApply[i];
-      } else {
-        newSelected[i] = null;
-      }
-    }
-    // Only update if something changed
-    if (JSON.stringify(newSelected) !== JSON.stringify(selectedSkus)) {
-      for (let i = 0; i < NUM_POSITIONS; i++) {
-        onSkuChange(i, newSelected[i]);
-      }
-      setDefaultApplied(true);
-    }
-  }, [products, selectedSkus, onSkuChange, defaultApplied]);
+  // Do not apply default selections inside the selector; parent handles this.
 
   // --- Close all open comboboxes ---
   const closeAllComboboxes = () => {

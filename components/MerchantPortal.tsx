@@ -86,6 +86,16 @@ export function MerchantPortal({
   const [pendingNewProduct, setPendingNewProduct] = useState<PendingProduct | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastSequence = useRef(0);
+  const [featuredSaving, setFeaturedSaving] = useState(false);
+  const featuredSkipNextSaveRef = useRef(false);
+  // Serialized auto-save: only one POST may be active at a time. When a
+  // change occurs during an active request, the latest selection is stored
+  // here and sent after the active request completes.
+  const featuredPendingSaveRef = useRef<string | null>(null);
+  const featuredSavingRef = useRef(false);
+  // Track the last successfully saved payload to avoid repeated success
+  // notifications during rapid selection changes.
+  const featuredLastSavedPayloadRef = useRef<string | null>(null);
   const [kbSearch, setKbSearch] = useState("");
   const [itemSearch, setItemSearch] = useState("");
   const [kbSort, setKbSort] = useState<"id" | "updated">("id");
@@ -190,6 +200,139 @@ export function MerchantPortal({
   useEffect(() => {
     if (screen === "inventory" && !inventoryLoaded) void loadInventory();
   }, [screen, inventoryLoaded]);
+
+  // Load existing featured products selections from the API
+  useEffect(() => {
+    if (screen !== "inventory") return;
+    async function loadFeaturedSelections() {
+      try {
+        const response = await fetch("/api/inventory/featured", {
+          credentials: "include",
+        });
+        if (!response.ok) {
+          const errData = await response.json();
+          console.error("[inventory-featured] load failed:", errData);
+          return;
+        }
+        const data = await response.json() as { product_sku: string; display_order: number }[];
+        // Map SKUs to positions based on display_order (1-indexed)
+        const newSkus = Array(5).fill(null);
+        for (const item of data) {
+          const pos = item.display_order - 1; // convert to 0-indexed
+          if (pos >= 0 && pos < 5) {
+            newSkus[pos] = item.product_sku;
+          }
+        }
+        setFeaturedSkus(newSkus);
+        featuredSkipNextSaveRef.current = true;
+      } catch (error) {
+        console.error("[inventory-featured] load error:", error);
+      }
+    }
+    void loadFeaturedSelections();
+  }, [screen]);
+
+  // Auto-save featured products whenever the merchant changes a selection.
+  // Debounced to avoid excessive requests; serialized saving ensures only one
+  // POST is active at a time and the latest selection is always saved last.
+  useEffect(() => {
+    if (screen !== "inventory") return;
+    if (featuredSkipNextSaveRef.current) {
+      featuredSkipNextSaveRef.current = false;
+      return; // skip initial load
+    }
+
+    const selection = featuredSkus
+      .filter((sku) => sku !== null)
+      .map((sku, index) => ({ sku: sku as string, display_order: index + 1 }));
+    if (selection.length < 3) return; // do not persist incomplete selections
+
+    const payload = JSON.stringify(
+      selection.map(({ sku, display_order }) => ({ product_sku: sku, display_order })),
+    );
+
+    // If a request is already active, store the latest payload here so the
+    // completing request can send it next. Never start a concurrent POST.
+    if (featuredSavingRef.current) {
+      featuredPendingSaveRef.current = payload;
+      return;
+    }
+
+    // Debounce rapid changes when no request is active.
+    const timer = setTimeout(async () => {
+      if (screen !== "inventory") return;
+
+      featuredSavingRef.current = true;
+      setFeaturedSaving(true);
+      try {
+        const response = await fetch("/api/inventory/featured", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+        const result = await response.json() as { ok?: boolean; error?: string };
+        if (!response.ok || !result.ok) {
+          throw new Error(result.error || t.featuredSaveError);
+        }
+        if (featuredLastSavedPayloadRef.current !== payload) {
+          featuredLastSavedPayloadRef.current = payload;
+          showToast("success", t.featuredProductSaved);
+        }
+      } catch (error) {
+        showToast("error", error instanceof Error ? error.message : t.featuredSaveError);
+      } finally {
+        featuredSavingRef.current = false;
+        setFeaturedSaving(false);
+        // Drain any pending save that accumulated while this request was active.
+        if (screen === "inventory" && featuredPendingSaveRef.current !== null) {
+          const pendingPayload = featuredPendingSaveRef.current;
+          featuredPendingSaveRef.current = null;
+          if (pendingPayload !== payload) {
+            await saveFeaturedProductsFromState(pendingPayload);
+          }
+        }
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [featuredSkus, screen]);
+
+  async function saveFeaturedProductsFromState(payload?: string) {
+    const selection = featuredSkus
+      .filter((sku) => sku !== null)
+      .map((sku, index) => ({ sku: sku as string, display_order: index + 1 }));
+
+    if (selection.length < 3) return;
+
+    const body = payload ?? JSON.stringify(
+      selection.map(({ sku, display_order }) => ({ product_sku: sku, display_order })),
+    );
+
+    featuredSavingRef.current = true;
+    setFeaturedSaving(true);
+    try {
+      const response = await fetch("/api/inventory/featured", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      const result = await response.json() as { ok?: boolean; error?: string };
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error || t.featuredSaveError);
+      }
+      if (featuredLastSavedPayloadRef.current !== body) {
+        featuredLastSavedPayloadRef.current = body;
+        showToast("success", t.featuredProductSaved);
+      }
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : t.featuredSaveError);
+    } finally {
+      featuredSavingRef.current = false;
+      setFeaturedSaving(false);
+    }
+  }
 
   function go(next: Screen) {
     if (screen === "kb-form" && next !== "kb-form") voice.discard();
