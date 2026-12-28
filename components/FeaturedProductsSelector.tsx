@@ -95,6 +95,30 @@ export function FeaturedProductsSelector({
     setComboboxSearch("");
   };
 
+  // --- Tooltip toggle state ---
+  const [tooltipOpen, setTooltipOpen] = useState(false);
+  const starRef = useRef<HTMLSpanElement>(null);
+
+  const toggleTooltip = () => setTooltipOpen((prev) => !prev);
+
+  const closeTooltip = () => setTooltipOpen(false);
+
+  // --- Close tooltip when clicking anywhere outside the star ---
+  useEffect(() => {
+    if (!tooltipOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (starRef.current && starRef.current.contains(target)) return;
+      closeTooltip();
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [tooltipOpen]);
+
   // --- Position the dropdown panel relative to its slot ---
   const positionPanel = useCallback(() => {
     if (!comboboxOpen || !panelRef.current) return;
@@ -480,11 +504,26 @@ export function FeaturedProductsSelector({
 
   return (
     <div className="featured-products-selector">
-      <span className="featured-products-star">
+      <span
+        className="featured-products-star"
+        ref={starRef}
+        onClick={toggleTooltip}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleTooltip();
+          }
+        }}
+        tabIndex={0}
+        role="button"
+        aria-label={locale === "hi" ? t.tooltipFeaturedProductsHi : t.tooltipFeaturedProducts}
+      >
         <Icon name="star" size={25} />
-        <span className="featured-products-tooltip">
-          {locale === "hi" ? t.tooltipFeaturedProductsHi : t.tooltipFeaturedProducts}
-        </span>
+        {tooltipOpen && (
+          <span className="featured-products-tooltip">
+            {locale === "hi" ? t.tooltipFeaturedProductsHi : t.tooltipFeaturedProducts}
+          </span>
+        )}
       </span>
       {[...Array(NUM_POSITIONS).keys()].map(renderSlot)}
     </div>
