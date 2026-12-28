@@ -1129,7 +1129,7 @@ export function MerchantPortal({
                               : <span className="portal-photo-placeholder"><Icon name="image" size={17} /></span>}
                             {featuredSkus.includes(item.sku) && (
                               <span className="portal-featured-star" aria-label={t.featured}>
-                                <Icon name="star" size={12} />
+                                <Icon name="star" size={18} />
                               </span>
                             )}
                           </div>
