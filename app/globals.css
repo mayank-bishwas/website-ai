@@ -1757,6 +1757,38 @@ input:focus-visible {
   .portal-form-footer { align-items: center; flex-direction: row; justify-content: flex-end; }
   .portal-form-footer > div:last-child { flex-wrap: wrap; justify-content: flex-end; }
   .portal-field textarea { min-height: 240px; }
+
+  .portal-table-wrap { position: relative; }
+  .portal-table th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #1b3b2b;
+    color: #fff;
+    font-weight: 700;
+    font-size: 12px;
+    white-space: nowrap;
+    text-align: center;
+    padding: 0 10px;
+    border-right: 1px solid #e7ece4;
+  }
+  .portal-table th:first-child button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .portal-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fff;
+    border-right: 1px solid #edf0eb;
+  }
+  .portal-table tbody tr.row-archived td:first-child { background: #f5f3ec; }
+  .portal-table tbody tr:hover td:first-child { background: #f0eee8; }
 }
 .portal-rtl .portal-card-arrow { transform: scaleX(-1); }
 .portal-rtl .portal-row-actions { text-align: right; }
