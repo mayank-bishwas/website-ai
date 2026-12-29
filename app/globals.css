@@ -643,6 +643,7 @@ input:focus-visible {
 .toolbar-create-button {
   min-width: min(600px, 65%);
   width: min(600px, 65%);
+  min-height: 25px;
 }
 
 .button-outline {
