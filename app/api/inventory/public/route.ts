@@ -53,6 +53,8 @@ type PublicProduct = {
   currency: string;
   inStock: boolean;
   imageUrls: string[];
+  featured: boolean;
+  displayOrder: number | undefined;
 };
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -138,6 +140,23 @@ export async function GET(request: Request): Promise<Response> {
       }
     }
 
+    // Load featured product selections
+    let featuredMap: Record<string, number> = {};
+    try {
+      const { data: fpRows, error: fpError } = await supabase
+        .from("featured_products")
+        .select("product_sku, display_order");
+      if (fpError) {
+        console.error("[inventory-public] featured_query_failed", fpError.message);
+      } else {
+        for (const fp of fpRows ?? []) {
+          featuredMap[fp.product_sku] = fp.display_order;
+        }
+      }
+    } catch {
+      // Non-fatal; proceed without featured info
+    }
+
     const products: PublicProduct[] = productRows.map((row) => ({
       sku: row.sku,
       name: row.product_name,
@@ -152,6 +171,8 @@ export async function GET(request: Request): Promise<Response> {
         .filter((path): path is string => Boolean(path))
         .map((path) => signedUrlByPath.get(path) ?? "")
         .filter((url) => url !== ""),
+      featured: featuredMap[row.sku] !== undefined,
+      displayOrder: featuredMap[row.sku] ?? undefined,
     }));
 
     return json(products, 200, origin);

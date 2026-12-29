@@ -7,6 +7,7 @@ import { countKnowledgeWords, insertKnowledgeTranscript, type KnowledgeEntry } f
 import { formatRecordingCountdown } from "@/lib/voice/recording-state";
 import { useVoiceTranscription } from "@/lib/voice/use-voice-transcription";
 import { ALLOWED_VARIANT_UNITS, type InventoryProduct, type ProductFamily, type VariantUnit } from "@/lib/inventory/types";
+import { FeaturedProductsSelector } from "@/components/FeaturedProductsSelector";
 
 type KB = KnowledgeEntry;
 type Product = InventoryProduct;
@@ -79,9 +80,22 @@ export function MerchantPortal({
   const [productSaving, setProductSaving] = useState(false);
   const [archivingSku, setArchivingSku] = useState<string | null>(null);
   const [rowSavingSku, setRowSavingSku] = useState<string | null>(null);
+  // Featured products selection: array of 5 SKUs (string|null), position index matches dropdown order.
+  // Position 0-2 mandatory; positions 3-4 optional.
+  const [featuredSkus, setFeaturedSkus] = useState<(string | null)[]>(Array(5).fill(null));
   const [pendingNewProduct, setPendingNewProduct] = useState<PendingProduct | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastSequence = useRef(0);
+  const [featuredSaving, setFeaturedSaving] = useState(false);
+  const featuredSkipNextSaveRef = useRef(false);
+  // Serialized auto-save: only one POST may be active at a time. When a
+  // change occurs during an active request, the latest selection is stored
+  // here and sent after the active request completes.
+  const featuredPendingSaveRef = useRef<string | null>(null);
+  const featuredSavingRef = useRef(false);
+  // Track the last successfully saved payload to avoid repeated success
+  // notifications during rapid selection changes.
+  const featuredLastSavedPayloadRef = useRef<string | null>(null);
   const [kbSearch, setKbSearch] = useState("");
   const [itemSearch, setItemSearch] = useState("");
   const [kbSort, setKbSort] = useState<"id" | "updated">("id");
@@ -89,7 +103,9 @@ export function MerchantPortal({
   const [kbSortDirection, setKbSortDirection] = useState<SortDirection>("desc");
   const [itemSortDirection, setItemSortDirection] = useState<SortDirection>("desc");
   const [kbPage, setKbPage] = useState(0);
+  const [kbPageInput, setKbPageInput] = useState("");
   const [itemPage, setItemPage] = useState(0);
+  const [itemPageInput, setItemPageInput] = useState("");
   const [kbId, setKbId] = useState<number | null>(null);
   const [kbContent, setKbContent] = useState("");
   const [kbSaving, setKbSaving] = useState(false);
@@ -184,6 +200,139 @@ export function MerchantPortal({
   useEffect(() => {
     if (screen === "inventory" && !inventoryLoaded) void loadInventory();
   }, [screen, inventoryLoaded]);
+
+  // Load existing featured products selections from the API
+  useEffect(() => {
+    if (screen !== "inventory") return;
+    async function loadFeaturedSelections() {
+      try {
+        const response = await fetch("/api/inventory/featured", {
+          credentials: "include",
+        });
+        if (!response.ok) {
+          const errData = await response.json();
+          console.error("[inventory-featured] load failed:", errData);
+          return;
+        }
+        const data = await response.json() as { product_sku: string; display_order: number }[];
+        // Map SKUs to positions based on display_order (1-indexed)
+        const newSkus = Array(5).fill(null);
+        for (const item of data) {
+          const pos = item.display_order - 1; // convert to 0-indexed
+          if (pos >= 0 && pos < 5) {
+            newSkus[pos] = item.product_sku;
+          }
+        }
+        setFeaturedSkus(newSkus);
+        featuredSkipNextSaveRef.current = true;
+      } catch (error) {
+        console.error("[inventory-featured] load error:", error);
+      }
+    }
+    void loadFeaturedSelections();
+  }, [screen]);
+
+  // Auto-save featured products whenever the merchant changes a selection.
+  // Debounced to avoid excessive requests; serialized saving ensures only one
+  // POST is active at a time and the latest selection is always saved last.
+  useEffect(() => {
+    if (screen !== "inventory") return;
+    if (featuredSkipNextSaveRef.current) {
+      featuredSkipNextSaveRef.current = false;
+      return; // skip initial load
+    }
+
+    const selection = featuredSkus
+      .filter((sku) => sku !== null)
+      .map((sku, index) => ({ sku: sku as string, display_order: index + 1 }));
+    if (selection.length < 3) return; // do not persist incomplete selections
+
+    const payload = JSON.stringify(
+      selection.map(({ sku, display_order }) => ({ product_sku: sku, display_order })),
+    );
+
+    // If a request is already active, store the latest payload here so the
+    // completing request can send it next. Never start a concurrent POST.
+    if (featuredSavingRef.current) {
+      featuredPendingSaveRef.current = payload;
+      return;
+    }
+
+    // Debounce rapid changes when no request is active.
+    const timer = setTimeout(async () => {
+      if (screen !== "inventory") return;
+
+      featuredSavingRef.current = true;
+      setFeaturedSaving(true);
+      try {
+        const response = await fetch("/api/inventory/featured", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+        const result = await response.json() as { ok?: boolean; error?: string };
+        if (!response.ok || !result.ok) {
+          throw new Error(result.error || t.featuredSaveError);
+        }
+        if (featuredLastSavedPayloadRef.current !== payload) {
+          featuredLastSavedPayloadRef.current = payload;
+          showToast("success", t.featuredProductSaved);
+        }
+      } catch (error) {
+        showToast("error", error instanceof Error ? error.message : t.featuredSaveError);
+      } finally {
+        featuredSavingRef.current = false;
+        setFeaturedSaving(false);
+        // Drain any pending save that accumulated while this request was active.
+        if (screen === "inventory" && featuredPendingSaveRef.current !== null) {
+          const pendingPayload = featuredPendingSaveRef.current;
+          featuredPendingSaveRef.current = null;
+          if (pendingPayload !== payload) {
+            await saveFeaturedProductsFromState(pendingPayload);
+          }
+        }
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [featuredSkus, screen]);
+
+  async function saveFeaturedProductsFromState(payload?: string) {
+    const selection = featuredSkus
+      .filter((sku) => sku !== null)
+      .map((sku, index) => ({ sku: sku as string, display_order: index + 1 }));
+
+    if (selection.length < 3) return;
+
+    const body = payload ?? JSON.stringify(
+      selection.map(({ sku, display_order }) => ({ product_sku: sku, display_order })),
+    );
+
+    featuredSavingRef.current = true;
+    setFeaturedSaving(true);
+    try {
+      const response = await fetch("/api/inventory/featured", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      const result = await response.json() as { ok?: boolean; error?: string };
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error || t.featuredSaveError);
+      }
+      if (featuredLastSavedPayloadRef.current !== body) {
+        featuredLastSavedPayloadRef.current = body;
+        showToast("success", t.featuredProductSaved);
+      }
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : t.featuredSaveError);
+    } finally {
+      featuredSavingRef.current = false;
+      setFeaturedSaving(false);
+    }
+  }
 
   function go(next: Screen) {
     if (screen === "kb-form" && next !== "kb-form") voice.discard();
@@ -708,13 +857,87 @@ export function MerchantPortal({
             {!knowledgeLoading && !shownKB.length && !knowledgeError && <p className="portal-empty">{t.none}</p>}
           </div>
           <div className="portal-pagination">
-            <span>{t.showing} {filteredKB.length ? `${currentKbPage * PAGE_SIZE + 1}–${currentKbPage * PAGE_SIZE + shownKB.length}` : "0"} {t.of} {filteredKB.length} {t.results}</span>
+            <span className="portal-results-count">
+              {t.results} {filteredKB.length ? `${currentKbPage * PAGE_SIZE + 1}–${currentKbPage * PAGE_SIZE + shownKB.length}` : "0"} / {filteredKB.length}
+            </span>
             <div className="portal-page-controls" aria-label={`${t.knowledge} ${t.pages}`}>
-              <button disabled={currentKbPage === 0} onClick={() => setKbPage((page) => Math.max(0, page - 1))} type="button">{t.previous}</button>
-              {Array.from({ length: kbPageCount }, (_, page) => (
-                <button aria-current={page === currentKbPage ? "page" : undefined} key={page} onClick={() => setKbPage(page)} type="button">{page + 1}</button>
-              ))}
-              <button disabled={currentKbPage >= kbPageCount - 1} onClick={() => setKbPage((page) => Math.min(kbPageCount - 1, page + 1))} type="button">{t.next}</button>
+              <button
+                aria-label={t.previous}
+                disabled={currentKbPage === 0}
+                onClick={() => setKbPage((page) => Math.max(0, page - 1))}
+                type="button"
+                className="portal-page-arrow portal-page-arrow-prev"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <input
+                aria-label={`${t.knowledge} current page`}
+                className="portal-current-page-input"
+                type="number"
+                min={1}
+                max={kbPageCount}
+                value={kbPageInput !== "" ? kbPageInput : String(currentKbPage + 1)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  if (raw === "") {
+                    setKbPageInput("");
+                    return;
+                  }
+                  if (!/^\d+$/.test(raw)) {
+                    setKbPageInput("");
+                    return;
+                  }
+                  const parsed = Number.parseInt(raw, 10);
+                  if (parsed < 1 || parsed > kbPageCount) {
+                    setKbPageInput("");
+                    return;
+                  }
+                  setKbPageInput(String(parsed));
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    if (/^\d+$/.test(kbPageInput)) {
+                      const parsed = Number.parseInt(kbPageInput, 10);
+                      if (parsed >= 1 && parsed <= kbPageCount) {
+                        setKbPage(parsed - 1);
+                      }
+                    }
+                    setKbPageInput("");
+                  }
+                }}
+                onBlur={() => setKbPageInput("")}
+              />
+              <span className="portal-page-separator">/</span>
+              <span className="portal-total-pages">{kbPageCount}</span>
+              <button
+                aria-label={t.next}
+                disabled={currentKbPage >= kbPageCount - 1}
+                onClick={() => setKbPage((page) => Math.min(kbPageCount - 1, page + 1))}
+                type="button"
+                className="portal-page-arrow portal-page-arrow-next"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
             </div>
           </div>
         </section>
@@ -814,19 +1037,37 @@ export function MerchantPortal({
         <section className="portal-screen portal-list-screen">
           {breadcrumb(t.inventory)}
           <div className="portal-title-row"><h1>{t.inventory}</h1></div>
-          <div className="portal-toolbar">
-            <label className="portal-search">
-              <Icon name="search" size={17} />
-              <input
-                aria-label={t.search}
-                onChange={(event) => { setItemSearch(event.target.value); setItemPage(0); }}
-                placeholder={`${t.search} ${t.sku} / ${t.product}…`}
-                value={itemSearch}
+          <div className="portal-toolbar portal-toolbar-inventory">
+            <div className="toolbar-left">
+              <label className="portal-search">
+                <Icon name="search" size={17} />
+                <input
+                  aria-label={t.search}
+                  onChange={(event) => { setItemSearch(event.target.value); setItemPage(0); }}
+                  placeholder={`${t.search} ${t.sku} / ${t.product}…`}
+                  value={itemSearch}
+                />
+              </label>
+            </div>
+            <div className="toolbar-center">
+              <FeaturedProductsSelector
+                products={products}
+                selectedSkus={featuredSkus}
+                onSkuChange={(position, sku) => {
+                  setFeaturedSkus((current) => {
+                    const next = [...current];
+                    next[position] = sku;
+                    return next;
+                  });
+                }}
+                locale={locale}
               />
-            </label>
-            <button className="button button-primary" onClick={startNewProduct} type="button">
-              <Icon name="plus" size={17} />{t.create}
-            </button>
+            </div>
+            <div className="toolbar-right">
+              <button className="button button-primary toolbar-create-button" onClick={startNewProduct} type="button">
+                <Icon name="plus" size={17} />{t.create}
+              </button>
+            </div>
           </div>
           <div className="portal-table-wrap">
             {inventoryLoading && !inventoryLoaded ? (
@@ -882,9 +1123,16 @@ export function MerchantPortal({
                         </td>
                         <td>{item.updated}{item.updatedTime && <small>{item.updatedTime}</small>}</td>
                         <td>
-                          {item.photos[0]
-                            ? <img className="portal-photo" src={item.photos[0]} alt="" />
-                            : <span className="portal-photo-placeholder"><Icon name="image" size={17} /></span>}
+                          <div className="portal-photo-cell">
+                            {item.photos[0]
+                              ? <img className="portal-photo" src={item.photos[0]} alt="" />
+                              : <span className="portal-photo-placeholder"><Icon name="image" size={17} /></span>}
+                            {featuredSkus.includes(item.sku) && (
+                              <span className="portal-featured-star" aria-label={t.featured}>
+                                <Icon name="star" size={18} />
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td><strong>{item.name}</strong><small>{item.description}</small></td>
                         <td>{formatVariant(item.variant, item.unit)}</td>
@@ -915,13 +1163,87 @@ export function MerchantPortal({
           </div>
           {inventoryLoaded && (
             <div className="portal-pagination">
-              <span>{t.showing} {filteredProducts.length ? `${currentItemPage * PAGE_SIZE + 1}–${currentItemPage * PAGE_SIZE + shownProducts.length}` : "0"} {t.of} {filteredProducts.length} {t.results}</span>
+              <span className="portal-results-count">
+                {t.results} {filteredProducts.length ? `${currentItemPage * PAGE_SIZE + 1}–${currentItemPage * PAGE_SIZE + shownProducts.length}` : "0"} / {filteredProducts.length}
+              </span>
               <div className="portal-page-controls" aria-label={`${t.inventory} ${t.pages}`}>
-                <button disabled={currentItemPage === 0} onClick={() => setItemPage((page) => Math.max(0, page - 1))} type="button">{t.previous}</button>
-                {Array.from({ length: itemPageCount }, (_, page) => (
-                  <button aria-current={page === currentItemPage ? "page" : undefined} key={page} onClick={() => setItemPage(page)} type="button">{page + 1}</button>
-                ))}
-                <button disabled={currentItemPage >= itemPageCount - 1} onClick={() => setItemPage((page) => Math.min(itemPageCount - 1, page + 1))} type="button">{t.next}</button>
+                <button
+                  aria-label={t.previous}
+                  disabled={currentItemPage === 0}
+                  onClick={() => setItemPage((page) => Math.max(0, page - 1))}
+                  type="button"
+                  className="portal-page-arrow portal-page-arrow-prev"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <input
+                  aria-label={`${t.inventory} current page`}
+                  className="portal-current-page-input"
+                  type="number"
+                  min={1}
+                  max={itemPageCount}
+                  value={itemPageInput !== "" ? itemPageInput : String(currentItemPage + 1)}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    if (raw === "") {
+                      setItemPageInput("");
+                      return;
+                    }
+                    if (!/^\d+$/.test(raw)) {
+                      setItemPageInput("");
+                      return;
+                    }
+                    const parsed = Number.parseInt(raw, 10);
+                    if (parsed < 1 || parsed > itemPageCount) {
+                      setItemPageInput("");
+                      return;
+                    }
+                    setItemPageInput(String(parsed));
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      if (/^\d+$/.test(itemPageInput)) {
+                        const parsed = Number.parseInt(itemPageInput, 10);
+                        if (parsed >= 1 && parsed <= itemPageCount) {
+                          setItemPage(parsed - 1);
+                        }
+                      }
+                      setItemPageInput("");
+                    }
+                  }}
+                  onBlur={() => setItemPageInput("")}
+                />
+                <span className="portal-page-separator">/</span>
+                <span className="portal-total-pages">{itemPageCount}</span>
+                <button
+                  aria-label={t.next}
+                  disabled={currentItemPage >= itemPageCount - 1}
+                  onClick={() => setItemPage((page) => Math.min(itemPageCount - 1, page + 1))}
+                  type="button"
+                  className="portal-page-arrow portal-page-arrow-next"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
               </div>
             </div>
           )}
